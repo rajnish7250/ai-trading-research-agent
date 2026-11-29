@@ -203,7 +203,11 @@ def test_actual_market_graph_executes_end_to_end(monkeypatch):
     # Fake Tavily search.
     fake_search = MagicMock()
     fake_search.invoke.return_value = [
-        {"title": "Bitcoin institutional adoption update"}
+        {
+            "title": "Bitcoin institutional adoption update",
+            "content": "Institutional adoption update",
+            "url": "https://example.test/bitcoin-adoption",
+        }
     ]
 
     monkeypatch.setattr(

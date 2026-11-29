@@ -9,12 +9,10 @@ from agents.specialized_agents import (
     sentiment_llm,
     SENTIMENT_AGENT_PROMPT,
 )
-from agents.llm_provider import get_structured_output_llm
 
 logger = logging.getLogger(__name__)
 
-structured_sentiment_llm = get_structured_output_llm(
-    sentiment_llm,
+structured_sentiment_llm = sentiment_llm.with_structured_output(
     MarketSentiment,
 )
 

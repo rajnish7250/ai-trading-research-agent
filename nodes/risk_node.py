@@ -9,12 +9,10 @@ from agents.specialized_agents import (
     risk_llm,
     RISK_AGENT_PROMPT,
 )
-from agents.llm_provider import get_structured_output_llm
 
 logger = logging.getLogger(__name__)
 
-structured_risk_llm = get_structured_output_llm(
-    risk_llm,
+structured_risk_llm = risk_llm.with_structured_output(
     MarketRisk,
 )
 

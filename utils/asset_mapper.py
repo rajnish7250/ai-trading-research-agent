@@ -4,6 +4,8 @@ ASSET_MAP = {
     "bitcoin": "BTC-USD",
     "eth": "ETH-USD",
     "ethereum": "ETH-USD",
+    "dogecoin": "DOGE-USD",
+    "doge": "DOGE-USD",
 
     # Commodities
     "gold": "GC=F",

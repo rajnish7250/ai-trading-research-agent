@@ -367,6 +367,13 @@ def research(
                 "report": result.get("final_response"),
             }
 
+            conversion = result.get("price_conversion")
+            if conversion is not None:
+                response_data["price_conversion"] = conversion
+
+            if result.get("mock_analysis"):
+                response_data["mock_analysis"] = True
+
             save_research(
                 user_id=current_user["email"],
                 query=body.query,
