@@ -3,6 +3,7 @@ import logging
 import time
 
 from langchain_core.messages import HumanMessage
+from agents.research_llm import mock_calls
 from graphs.market_graph import graph
 from memory.vector_store import get_vector_db
 
@@ -14,6 +15,8 @@ def perform_research(query: str, user_id: str):
 
     logger.info("Market research started")
 
+    calls = set()
+    token = mock_calls.set(calls)
     try:
         result = graph.invoke(
             {
@@ -39,6 +42,8 @@ def perform_research(query: str, user_id: str):
             duration_ms,
         )
 
+        if calls.difference({"memory"}):
+            result["mock_analysis"] = True
         return result
 
     except Exception as exc:
@@ -54,6 +59,8 @@ def perform_research(query: str, user_id: str):
         )
 
         raise
+    finally:
+        mock_calls.reset(token)
 
 
 def clear_research_memory(user_id: str) -> None:

@@ -2,6 +2,7 @@
 import logging
 import time
 
+from agents.research_llm import mock_calls
 from state.market_state import MarketState
 from agents.specialized_agents import news_llm as compression_llm
 
@@ -34,6 +35,10 @@ def memory_compression_node(state: MarketState):
     try:
         if not state.get("memory_approved", False):
             log_skip("memory_not_approved")
+            return {"memory_summary": ""}
+
+        if mock_calls.get():
+            log_skip("mock_analysis")
             return {"memory_summary": ""}
 
         memory_text = state.get("memory_text", "")
@@ -69,6 +74,10 @@ def memory_compression_node(state: MarketState):
         """
 
         response = compression_llm.invoke(prompt)
+
+        if mock_calls.get():
+            log_skip("mock_compression")
+            return {"memory_summary": ""}
 
         memory_summary = response.content
 

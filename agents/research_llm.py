@@ -1,0 +1,91 @@
+"""Fail over a single research model call while keeping each provider's schema binding."""
+
+import logging
+import os
+from contextvars import ContextVar
+
+import httpx
+from groq import APIConnectionError as GroqConnectionError
+from openai import APIConnectionError as OpenAIConnectionError
+
+from agents.llm_provider import get_llm, get_structured_output_llm
+
+logger = logging.getLogger(__name__)
+
+PROVIDER_KEYS = {
+    "groq": ("GROQ_API_KEY",),
+    "gemini": ("GOOGLE_API_KEY", "GEMINI_API_KEY"),
+    "cerebras": ("CEREBRAS_API_KEY",),
+}
+UNAVAILABLE_STATUSES = {401, 402, 403, 404, 408, 429, 500, 502, 503, 504}
+
+# LangGraph copies the context into its workers. Each worker records fallbacks
+# in the same per-request set, with no state shared between research requests.
+mock_calls: ContextVar[set[str] | None] = ContextVar("mock_calls", default=None)
+
+
+def _provider_unavailable(error: BaseException | None) -> bool:
+    while error is not None:
+        if isinstance(error, (
+            GroqConnectionError, OpenAIConnectionError, httpx.TransportError, TimeoutError,
+        )):
+            return True
+        status = getattr(error, "status_code", None) or getattr(error, "code", None)
+        if isinstance(status, int) and status in UNAVAILABLE_STATUSES:
+            return True
+        error = error.__cause__
+    return False
+
+
+class ResearchLLM:
+    def __init__(self, primary, schema=None):
+        self.primary = primary
+        self.schema = schema
+
+    def with_structured_output(self, schema):
+        return ResearchLLM(self.primary, schema)
+
+    def invoke(self, messages):
+        operation = self.schema.__name__ if self.schema else "memory"
+        providers = () if self.primary == "mock" else (
+            self.primary, *(provider for provider in PROVIDER_KEYS if provider != self.primary)
+        )
+
+        for provider in providers:
+            has_key = any(os.getenv(key) for key in PROVIDER_KEYS[provider])
+            # Gemini can also use ambient credentials through Vertex AI.
+            if not has_key and (provider, self.primary) != ("gemini", "gemini"):
+                continue
+
+            try:
+                llm = get_llm(
+                    provider, timeout=12, max_retries=1 if provider == "gemini" else 0
+                )
+            except (ValueError, OpenAIConnectionError, GroqConnectionError) as error:
+                logger.warning("Research provider setup failed | provider=%s | error=%s",
+                               provider, type(error).__name__)
+                continue
+            try:
+                if self.schema:
+                    llm = get_structured_output_llm(llm, self.schema, provider=provider)
+                response = llm.invoke(messages)
+            except Exception as error:
+                if not _provider_unavailable(error):
+                    raise
+                logger.warning("Research provider unavailable | provider=%s | step=%s | error=%s",
+                               provider, operation, type(error).__name__)
+                continue
+
+            if provider != self.primary:
+                logger.info("Research fallback succeeded | provider=%s | step=%s", provider, operation)
+            return response
+
+        calls = mock_calls.get()
+        if calls is not None:
+            calls.add(operation)
+        if self.primary != "mock":
+            logger.warning("Research fell back to mock | step=%s", operation)
+        llm = get_llm("mock")
+        if self.schema:
+            llm = llm.with_structured_output(self.schema)
+        return llm.invoke(messages)

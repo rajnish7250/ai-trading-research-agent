@@ -70,33 +70,12 @@ class MockStructureLLM:
             
         if self.schema == ResearchReport:
             return ResearchReport(
-                executive_summary=(
-                    "Bitcoin is showing elevated volatility while "
-                    "institutional participation remains significant."
-                ),
-                market_outlook=(
-                    "The current outlook is mixed, with positive "
-                    "institutional activity balanced against elevated risk."
-                ),
-                key_developments=[
-                    "Bitcoin continues to trade with elevated volatility",
-                    "Institutional participation remains significant"
-                ],
-                sentiment_summary=(
-                    "Market sentiment is Bullish with High confidence, "
-                    "supported by positive market developments and "
-                    "institutional activity."
-                ),
-                risk_summary=(
-                    "Risk is Medium due to high volatility, regulatory "
-                    "uncertainty, and potential sentiment reversal."
-                ),
-                watch_items=[
-                    "Bitcoin price volatility",
-                    "ETF activity",
-                    "Regulatory developments",
-                    "Institutional activity"
-                ]
+                executive_summary="The AI summary is temporarily unavailable.",
+                market_outlook="Market outlook could not be summarized.",
+                key_developments=[],
+                sentiment_summary="See the Sentiment tab for the result of that step.",
+                risk_summary="See the Risk tab for the result of that step.",
+                watch_items=[],
             )
 
         raise ValueError(
@@ -123,12 +102,13 @@ class MockLLM:
         return MockStructureLLM(schema)
 
 #Other LLM providers can be added here with same interface: OpenRouter, 
-def get_llm(provider="gemini"):
+def get_llm(provider="gemini", **request_options):
     if provider=="gemini":
         logger.info("Initializing Gemini LLM")
         return ChatGoogleGenerativeAI(
-            model="gemini-2.5-flash",
-            temperature=0
+            model="gemini-3.8-flash",
+            temperature=0,
+            **request_options,
         )
     elif provider=="groq":
         logger.info("Initializing Groq LLM")
@@ -136,7 +116,8 @@ def get_llm(provider="gemini"):
             model="openai/gpt-oss-120b",
             # model="llama-3.1-8b-instant",
             temperature=0,
-            streaming= False 
+            streaming=False,
+            **request_options,
             )
     
     elif provider=="cerebras":
@@ -144,7 +125,8 @@ def get_llm(provider="gemini"):
         return ChatCerebras(
             model="gpt-oss-120b",
             temperature=0,
-            streaming=False
+            streaming=False,
+            **request_options,
         )
         
     elif provider=="mock":
@@ -155,9 +137,9 @@ def get_llm(provider="gemini"):
         logger.error(f"Unsupported LLM Provider: {provider}")
         raise ValueError(f"Provider {provider} not Supported")
     
-def get_structured_output_llm(llm, schema):
+def get_structured_output_llm(llm, schema, provider=None):
     """Use native JSON Schema for Groq; preserve other providers."""
-    if LLM_PROVIDER == "groq":
+    if (provider or LLM_PROVIDER) == "groq":
         return llm.with_structured_output(
             schema,
             method="json_schema",

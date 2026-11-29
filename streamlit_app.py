@@ -215,6 +215,9 @@ def render_report(result, heading="Research intelligence"):
         render_detail(result)
         return
 
+    if result.get("mock_analysis"):
+        st.warning("This report contains sample analysis from the mock provider.")
+
     sections = [
         ("report", "📋 Report"),
         ("price", "📈 Price"),
@@ -223,7 +226,11 @@ def render_report(result, heading="Research intelligence"):
         ("risk", "🛡️ Risk"),
     ]
     present = [(key, label) for key, label in sections if key in result]
-    extra = {key: val for key, val in result.items() if key not in dict(sections)}
+    section_keys = dict(sections)
+    extra = {
+        key: value for key, value in result.items()
+        if key not in section_keys and key not in {"price_conversion", "mock_analysis"}
+    }
 
     if not present and not extra:
         st.info("The research service returned an empty report.")
@@ -238,7 +245,23 @@ def render_report(result, heading="Research intelligence"):
     for index, (key, _) in enumerate(present):
         with tabs[index]:
             st.markdown(f"#### {pretty_label(key)} analysis")
-            render_detail(result[key])
+            value = result[key]
+            if key in {"report", "price"} and isinstance(value, str):
+                # Streamlit treats paired dollar signs as LaTeX delimiters.
+                st.markdown(re.sub(r"(?<!\\)\$(?=\d)", lambda match: r"\$", value))
+            else:
+                render_detail(value)
+            if key == "price":
+                conversion = result.get("price_conversion")
+                if isinstance(conversion, dict) and st.toggle("Show price in INR"):
+                    if conversion:
+                        st.markdown(f'**Approx. INR: ₹{conversion["approx_inr"]}**')
+                        st.caption(
+                            f'1 USD = {conversion["rate"]} INR · {conversion["source"]} · '
+                            f'Rate timestamp (UTC): {conversion["observed_at"]}'
+                        )
+                    else:
+                        st.caption("USD/INR exchange rate unavailable for this report.")
     if extra:
         with tabs[len(present)]:
             render_detail(extra)

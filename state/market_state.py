@@ -19,7 +19,10 @@ class MarketState(TypedDict):
     
     # For tavily
     market_news: str
+    news_articles: list[dict[str, str]]
+    news_evidence: str
     market_price_data: str
+    price_conversion: dict[str, str] | None
     
     #News analysis output
     news_summary: MarketNews | None

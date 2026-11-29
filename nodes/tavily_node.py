@@ -2,6 +2,7 @@
 
 import logging
 import time
+from urllib.parse import urlsplit
 
 from state.market_state import MarketState
 from tools.market_tools import search_tool
@@ -30,11 +31,29 @@ def tavily_node(state: MarketState):
 
         results = search_tool.invoke(search_query)
 
-        # Calculate the number of returned results without logging their contents.
-        if isinstance(results, list):
-            result_count = len(results)
-        else:
-            result_count = None
+        items = results.get("results", []) if isinstance(results, dict) else results
+        articles = []
+        if isinstance(items, list):
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                url = item.get("url")
+                title = item.get("title")
+                content = item.get("content")
+                if not all(
+                    isinstance(value, str) and value.strip()
+                    for value in (url, title, content)
+                ):
+                    continue
+                if any(char.isspace() or char in "<>\\" for char in url):
+                    continue
+                try:
+                    parsed = urlsplit(url)
+                    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                        continue
+                except ValueError:
+                    continue
+                articles.append({"url": url, "title": title, "content": content})
 
         duration_ms = round(
             (time.perf_counter() - start_time) * 1000,
@@ -43,12 +62,13 @@ def tavily_node(state: MarketState):
 
         logger.info(
             "Tavily node completed | result_count=%s | duration_ms=%s",
-            result_count if result_count is not None else "unknown",
+            len(articles),
             duration_ms,
         )
 
         return {
-            "market_news": str(results)
+            "market_news": str(results),
+            "news_articles": articles,
         }
 
     except Exception as exc:
