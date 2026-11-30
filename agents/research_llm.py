@@ -1,5 +1,6 @@
 """Fail over a single research model call while keeping each provider's schema binding."""
 
+import json
 import logging
 import os
 from contextvars import ContextVar
@@ -7,6 +8,8 @@ from contextvars import ContextVar
 import httpx
 from groq import APIConnectionError as GroqConnectionError
 from openai import APIConnectionError as OpenAIConnectionError
+from langchain_core.utils.json import parse_partial_json
+from pydantic import ValidationError
 
 from agents.llm_provider import get_llm, get_structured_output_llm
 
@@ -38,6 +41,10 @@ def _provider_failure(error: BaseException | None) -> tuple[bool, int | None]:
     return transport_failure, None
 
 
+class EmptySummaryError(ValueError):
+    pass
+
+
 class ResearchLLM:
     def __init__(self, primary, schema=None):
         self.primary = primary
@@ -46,7 +53,51 @@ class ResearchLLM:
     def with_structured_output(self, schema):
         return ResearchLLM(self.primary, schema)
 
+    def stream_summary(self, prompt, publish):
+        schema = json.dumps(self.schema.model_json_schema())
+        prompt += (
+            "\nReturn only one JSON object, with no Markdown fences. "
+            "Write the executive_summary field first. Use this schema:\n" + schema
+        )
+
+        def generate(llm, _provider):
+            raw = ""
+            shown = ""
+            try:
+                for chunk in llm.stream(prompt):
+                    raw += chunk.text
+                    if not raw.strip():
+                        continue
+                    try:
+                        partial = parse_partial_json(raw.lstrip())
+                    except ValueError:
+                        continue
+                    summary = partial.get("executive_summary") if isinstance(partial, dict) else None
+                    if isinstance(summary, str) and summary != shown:
+                        shown = summary
+                        publish(shown)
+                report = self.schema.model_validate_json(raw)
+                if not report.executive_summary.strip():
+                    raise EmptySummaryError()
+                if report.executive_summary != shown:
+                    publish(report.executive_summary)
+                return report
+            except Exception:
+                if shown:
+                    publish("")
+                raise
+
+        return self._invoke_with_fallback(prompt, generate, retry_invalid_output=True)
+
     def invoke(self, messages):
+        def generate(llm, provider):
+            if self.schema:
+                llm = get_structured_output_llm(llm, self.schema, provider=provider)
+            return llm.invoke(messages)
+
+        return self._invoke_with_fallback(messages, generate)
+
+    def _invoke_with_fallback(self, messages, generate, *, retry_invalid_output=False):
         operation = self.schema.__name__ if self.schema else "memory"
         providers = () if self.primary == "mock" else (
             self.primary, *(provider for provider in PROVIDER_KEYS if provider != self.primary)
@@ -70,12 +121,13 @@ class ResearchLLM:
                 )
                 continue
             try:
-                if self.schema:
-                    llm = get_structured_output_llm(llm, self.schema, provider=provider)
-                response = llm.invoke(messages)
+                response = generate(llm, provider)
             except Exception as error:
                 unavailable, status = _provider_failure(error)
-                if not unavailable:
+                invalid_stream = retry_invalid_output and isinstance(
+                    error, (ValidationError, EmptySummaryError)
+                )
+                if not unavailable and not invalid_stream:
                     raise
                 logger.warning(
                     "Research provider unavailable | provider=%s | step=%s | status_code=%s | error=%s",

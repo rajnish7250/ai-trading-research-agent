@@ -37,6 +37,7 @@ from auth.schemas import (
 )
 
 from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.responses import StreamingResponse
 from auth.service import authenticate_user
 from auth import account_service
 from auth.jwt_handler import create_access_token
@@ -337,6 +338,7 @@ from state.schemas import ResearchRequest
 from langchain_core.messages import HumanMessage
 from graphs.market_graph import graph
 from services.research_service import clear_research_memory, perform_research
+from services.research_stream import research_events
 from services.research_history_store import (
     save_research,
     get_research_history,
@@ -349,6 +351,16 @@ def research(
     body: ResearchRequest,
     current_user: dict = Depends(get_current_user),
 ):
+    if request.headers.get("accept") == "application/x-ndjson":
+        return StreamingResponse(
+            research_events(lambda: complete_research(body, current_user)),
+            media_type="application/x-ndjson",
+            headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"},
+        )
+    return complete_research(body, current_user)
+
+
+def complete_research(body, current_user):
     with account_service.account_lock(current_user["email"]):
         ensure_account_session(current_user)
         logger.info("Received research request")

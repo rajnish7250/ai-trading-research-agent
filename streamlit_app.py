@@ -1,5 +1,6 @@
 """Streamlit workspace for the AI Trading Research Agent."""
 
+import json
 import os
 import re
 from html import escape
@@ -116,7 +117,7 @@ def display_login_error(exc):
 
 
 def display_research_error(exc):
-    code = status_code_from(exc)
+    code = exc if isinstance(exc, int) else status_code_from(exc)
     if code == 401:
         expire_session()
     elif code == 403:
@@ -129,6 +130,32 @@ def display_research_error(exc):
         st.error("The server encountered an error. Please try again later.")
     else:
         st.error(f"API request failed. HTTP status: {code or 'unknown'}.")
+
+
+def read_research_response(response, preview):
+    # Older API deployments still respond with a single JSON report.
+    if not response.headers.get("Content-Type", "").startswith("application/x-ndjson"):
+        return response.json()
+
+    for line in response.iter_lines(chunk_size=256):
+        if not line:
+            continue
+        event = json.loads(line)
+        if event["type"] == "summary":
+            text = event["text"]
+            if text:
+                safe_text = re.sub(r"(?<!\\)\$(?=\d)", lambda match: r"\$", text)
+                preview.markdown(f"#### Executive Summary\n\n{safe_text}")
+            else:
+                preview.empty()
+        elif event["type"] == "result":
+            return event["result"]
+        elif event["type"] == "error":
+            display_research_error(event["status"])
+            return None
+
+    st.error("The research stream ended before the report arrived. Check Saved Research for the result.")
+    return None
 
 
 def display_history_error(exc):
@@ -817,25 +844,28 @@ else:
         if not query.strip():
             st.warning("Enter a research question first.")
         else:
+            preview = st.empty()
             try:
                 with st.spinner("Research agents are analyzing market data, news, sentiment and risk..."):
-                    response = requests.post(
+                    with requests.post(
                         f"{API_BASE_URL}/research",
-                        headers=api_headers(),
+                        headers={**api_headers(), "Accept": "application/x-ndjson"},
                         json={"query": query.strip()},
                         timeout=REQUEST_TIMEOUT,
-                    )
-                    if response.status_code == 401:
-                        expire_session()
-                    response.raise_for_status()
-                    result = response.json()
-                st.session_state.last_result = result
-                st.session_state.last_query = query.strip()
-                st.success("Research completed. Your report is ready below.")
-                try:
-                    load_history()
-                except requests.RequestException:
-                    st.warning("Report generated, but saved history could not be refreshed.")
+                        stream=True,
+                    ) as response:
+                        if response.status_code == 401:
+                            expire_session()
+                        response.raise_for_status()
+                        result = read_research_response(response, preview)
+                if result is not None:
+                    st.session_state.last_result = result
+                    st.session_state.last_query = query.strip()
+                    st.success("Research completed. Your report is ready below.")
+                    try:
+                        load_history()
+                    except requests.RequestException:
+                        st.warning("Report generated, but saved history could not be refreshed.")
             except requests.HTTPError as exc:
                 display_research_error(exc)
             except requests.Timeout:
@@ -845,6 +875,10 @@ else:
                 )
             except requests.RequestException:
                 st.error("Could not reach the API. Verify that FastAPI is running.")
+            except (ValueError, KeyError, TypeError):
+                st.error("The API returned an invalid research response.")
+            finally:
+                preview.empty()
 
     if st.session_state.last_result is not None:
         st.divider()
