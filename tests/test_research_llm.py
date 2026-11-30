@@ -53,10 +53,12 @@ def test_gemini_fails_over_to_groq_with_groq_schema(providers):
     assert [provider for action, provider, _ in events if action == "connect"] == ["gemini", "groq"]
 
 
-def test_all_providers_unavailable_records_mock_in_graph_worker(providers):
+def test_all_providers_unavailable_records_mock_in_graph_worker(providers, caplog):
     responses, events = providers
-    wrapped_error = RuntimeError("Provider call failed")
-    wrapped_error.__cause__ = ProviderError(504)
+    wrapped_error = RuntimeError("Sensitive provider response body")
+    backend_error = RuntimeError("Sensitive upstream response body")
+    backend_error.code = 504
+    wrapped_error.__cause__ = backend_error
     responses.update(groq=ProviderError(429), gemini=wrapped_error, cerebras=ProviderError(402))
 
     class State(TypedDict, total=False):
@@ -81,6 +83,11 @@ def test_all_providers_unavailable_records_mock_in_graph_worker(providers):
     finally:
         research_llm.mock_calls.reset(token)
     assert research_llm.mock_calls.get() is None
+    assert "provider=groq | step=MarketRisk | status_code=429" in caplog.text
+    assert "provider=gemini | step=MarketRisk | status_code=504" in caplog.text
+    assert "provider=cerebras | step=MarketRisk | status_code=402" in caplog.text
+    assert "Sensitive provider response body" not in caplog.text
+    assert "Sensitive upstream response body" not in caplog.text
     assert [provider for action, provider, _ in events if action == "connect"] == [
         "groq", "gemini", "cerebras", "mock",
     ]
@@ -96,9 +103,9 @@ def test_unexpected_error_is_raised_without_fallback(providers):
     assert [provider for action, provider, _ in events if action == "connect"] == ["groq"]
 
 
-def test_unconfigured_backups_are_skipped(providers, monkeypatch):
+def test_unconfigured_backups_are_skipped(providers, monkeypatch, caplog):
     responses, events = providers
-    responses["groq"] = ProviderError(429)
+    responses["groq"] = TimeoutError("Sensitive connection details")
     for provider in ("gemini", "cerebras"):
         for key in research_llm.PROVIDER_KEYS[provider]:
             monkeypatch.delenv(key, raising=False)
@@ -106,4 +113,6 @@ def test_unconfigured_backups_are_skipped(providers, monkeypatch):
     response = research_llm.ResearchLLM("groq").invoke("Compress report")
 
     assert response.content
+    assert "provider=groq | step=memory | status_code=None | error=TimeoutError" in caplog.text
+    assert "Sensitive connection details" not in caplog.text
     assert [provider for action, provider, _ in events if action == "connect"] == ["groq", "mock"]
