@@ -24,17 +24,18 @@ UNAVAILABLE_STATUSES = {401, 402, 403, 404, 408, 429, 500, 502, 503, 504}
 mock_calls: ContextVar[set[str] | None] = ContextVar("mock_calls", default=None)
 
 
-def _provider_unavailable(error: BaseException | None) -> bool:
+def _provider_failure(error: BaseException | None) -> tuple[bool, int | None]:
+    transport_failure = False
     while error is not None:
         if isinstance(error, (
             GroqConnectionError, OpenAIConnectionError, httpx.TransportError, TimeoutError,
         )):
-            return True
+            transport_failure = True
         status = getattr(error, "status_code", None) or getattr(error, "code", None)
         if isinstance(status, int) and status in UNAVAILABLE_STATUSES:
-            return True
+            return True, status
         error = error.__cause__
-    return False
+    return transport_failure, None
 
 
 class ResearchLLM:
@@ -62,18 +63,24 @@ class ResearchLLM:
                     provider, timeout=12, max_retries=1 if provider == "gemini" else 0
                 )
             except (ValueError, OpenAIConnectionError, GroqConnectionError) as error:
-                logger.warning("Research provider setup failed | provider=%s | error=%s",
-                               provider, type(error).__name__)
+                _, status = _provider_failure(error)
+                logger.warning(
+                    "Research provider setup failed | provider=%s | step=%s | status_code=%s | error=%s",
+                    provider, operation, status, type(error).__name__,
+                )
                 continue
             try:
                 if self.schema:
                     llm = get_structured_output_llm(llm, self.schema, provider=provider)
                 response = llm.invoke(messages)
             except Exception as error:
-                if not _provider_unavailable(error):
+                unavailable, status = _provider_failure(error)
+                if not unavailable:
                     raise
-                logger.warning("Research provider unavailable | provider=%s | step=%s | error=%s",
-                               provider, operation, type(error).__name__)
+                logger.warning(
+                    "Research provider unavailable | provider=%s | step=%s | status_code=%s | error=%s",
+                    provider, operation, status, type(error).__name__,
+                )
                 continue
 
             if provider != self.primary:
