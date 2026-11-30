@@ -6,6 +6,7 @@ import time
 from state.market_state import MarketState
 from state.schemas import ResearchReport
 from agents.specialized_agents import summary_llm
+from services.research_stream import summary_preview
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +63,12 @@ def summary_node(state: MarketState):
         Return the structured research report.
         """
 
-        response = structured_summary_llm.invoke(prompt)
+        publish = summary_preview.get()
+        response = (
+            structured_summary_llm.stream_summary(prompt, publish)
+            if publish is not None
+            else structured_summary_llm.invoke(prompt)
+        )
         news = state.get("news_summary")
         if "news_evidence" in state:
             response = response.model_copy(update={"key_developments": [
