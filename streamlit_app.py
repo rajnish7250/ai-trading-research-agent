@@ -256,7 +256,7 @@ def render_report(result, heading="Research intelligence"):
     section_keys = dict(sections)
     extra = {
         key: value for key, value in result.items()
-        if key not in section_keys and key not in {"price_conversion", "mock_analysis"}
+        if key not in section_keys and key not in {"price_conversion", "mock_analysis", "comparison_prices"}
     }
 
     if not present and not extra:
@@ -273,7 +273,19 @@ def render_report(result, heading="Research intelligence"):
         with tabs[index]:
             st.markdown(f"#### {pretty_label(key)} analysis")
             value = result[key]
-            if key in {"report", "price"} and isinstance(value, str):
+            comparison = result.get("comparison_prices")
+            if key == "price" and comparison:
+                st.table([
+                    {
+                        "Asset": row["symbol"],
+                        "Price": row.get("price", "Unavailable"),
+                        "Currency": row.get("currency", "—"),
+                        "Bar start (UTC)": row.get("observed_at", "—"),
+                        "Source": row.get("source", "—"),
+                    }
+                    for row in comparison
+                ])
+            elif key in {"report", "price"} and isinstance(value, str):
                 # Streamlit treats paired dollar signs as LaTeX delimiters.
                 st.markdown(re.sub(r"(?<!\\)\$(?=\d)", lambda match: r"\$", value))
             else:

@@ -1,3 +1,6 @@
+import re
+
+
 ASSET_MAP = {
     # Crypto
     "btc": "BTC-USD",
@@ -33,3 +36,13 @@ def detect_symbol(query: str):
         if keyword in query:
             return symbol
     return None
+
+def detect_comparison(query: str) -> list[str]:
+    if not re.search(r"\b(?:compare|versus|vs)\b", query, re.IGNORECASE):
+        return []
+
+    aliases = {**ASSET_MAP, **{symbol.lower(): symbol for symbol in ASSET_MAP.values()}}
+    pattern = "|".join(re.escape(alias) for alias in sorted(aliases, key=len, reverse=True))
+    matches = re.finditer(rf"(?<![\w])(?:{pattern})(?![\w])", query.lower())
+    symbols = list(dict.fromkeys(aliases[match.group()] for match in matches))
+    return symbols if set(symbols) == {"BTC-USD", "ETH-USD"} else []
