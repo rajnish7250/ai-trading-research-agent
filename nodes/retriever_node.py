@@ -4,7 +4,7 @@ import logging
 import time
 
 from memory.vector_store import get_vector_db
-from utils.asset_mapper import detect_symbol
+from utils.asset_mapper import detect_comparison, detect_symbol
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +25,9 @@ def retriever_node(state):
             return {"retrieved_context": ""}
 
         user_question = state["messages"][-1].content
+        if detect_comparison(user_question):
+            return {"retrieved_context": ""}
+
         symbol = detect_symbol(user_question)
 
         search_query = f"{symbol} {user_question}" if symbol else user_question

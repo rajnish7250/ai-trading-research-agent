@@ -50,12 +50,55 @@ def _check_news_evidence(response: MarketNews, articles: list[dict[str, str]]):
     return response.model_copy(update=checked), "\n".join(sections)
 
 
+def _comparison_news(grouped):
+    sections = []
+    recent_sections = []
+    headlines = []
+    for symbol, articles in grouped.items():
+        lines = {}
+        recent_lines = {}
+        for article in articles:
+            title = " ".join(article["title"].split())
+            safe_title = re.sub(r"([\\`*_[\]<>])", r"\\\1", title)
+            published = article.get("published_date")
+            freshness = article.get("freshness", "undated")
+            label = {
+                "recent": f"Published {published}",
+                "historical": f"Published {published} · Older coverage",
+                "undated": "Publication date unavailable",
+            }[freshness]
+            line = f"- {safe_title} [Article](<{article['url']}>) · {label}"
+            if title not in lines:
+                headlines.append(f"{symbol}: {title} · {label}")
+            lines.setdefault(title, line)
+            if freshness == "recent":
+                recent_lines.setdefault(title, line)
+
+        section = "\n".join(lines.values()) or "Relevant news unavailable."
+        sections.append(f"### {symbol}\n\n{section}")
+        recent = "\n".join(recent_lines.values()) or "No dated news from the past seven UTC dates."
+        recent_sections.append(f"### {symbol}\n\n{recent}")
+
+    return {
+        "news_summary": MarketNews(
+            key_developments=headlines, etf_updates=[],
+            regulatory_updates=[], market_data_summary="",
+        ),
+        "news_evidence": "\n\n".join(sections),
+        "comparison_recent_news": "\n\n".join(recent_sections),
+    }
+
+
 def news_agent_node(state: MarketState):
     start_time = time.perf_counter()
 
     logger.info("News agent node started")
 
     try:
+        grouped = state.get("comparison_articles")
+        if grouped:
+            return _comparison_news(grouped)
+
         user_question = state["messages"][-1].content
 
         market_news = state.get("news_articles", state.get("market_news", ""))

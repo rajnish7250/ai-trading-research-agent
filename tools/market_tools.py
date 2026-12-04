@@ -14,9 +14,12 @@ load_dotenv()
 _tavily =TavilySearch(max_results=5)
 
 @tool
-def search_market_news(query: str) -> dict:
+def search_market_news(query: str, topic: str | None = None) -> dict:
     """Search for the web for latest financial, stock and crypto market news"""
-    return _tavily.invoke({"query": query})
+    payload = {"query": query}
+    if topic:
+        payload["topic"] = topic
+    return _tavily.invoke(payload)
 
 
 search_tool = search_market_news

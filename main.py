@@ -379,6 +379,10 @@ def complete_research(body, current_user):
                 "report": result.get("final_response"),
             }
 
+            comparison = result.get("comparison_prices")
+            if comparison:
+                response_data["comparison_prices"] = comparison
+
             conversion = result.get("price_conversion")
             if conversion is not None:
                 response_data["price_conversion"] = conversion

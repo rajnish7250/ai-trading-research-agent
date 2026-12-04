@@ -45,6 +45,13 @@ def sentiment_node(state: MarketState):
         -Top Factors Driving that Sentiment
         """
 
+        if state.get("comparison_prices"):
+            prompt += (
+                "\nCompare only using the recent dated evidence supplied. "
+                "State any gaps. A single price bar per asset cannot establish "
+                "a trend or a technical indicator."
+            )
+
         response = structured_sentiment_llm.invoke(prompt)
 
         duration_ms = round(

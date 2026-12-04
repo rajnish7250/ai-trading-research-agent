@@ -42,6 +42,11 @@ def memory_filter_node(state: MarketState):
                 "memory_text": "",
             }
 
+        if state.get("comparison_prices"):
+            # Durable memory is indexed under one symbol per entry.
+            log_rejection("multi_asset_report")
+            return {"memory_approved": False, "memory_text": ""}
+
         report = state.get("research_summary")
 
         if report is None:

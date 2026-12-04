@@ -45,6 +45,13 @@ def risk_agent_node(state: MarketState):
         -One important signal to monitor
         """
 
+        if state.get("comparison_prices"):
+            prompt += (
+                "\nCompare only using the recent dated evidence supplied. "
+                "State any gaps. A single price bar per asset cannot establish "
+                "a trend or a technical indicator."
+            )
+
         response = structured_risk_llm.invoke(prompt)
 
         duration_ms = round(

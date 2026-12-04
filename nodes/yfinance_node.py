@@ -10,9 +10,36 @@ from tools.market_tools import (
     get_stock_price,
     get_usd_inr_conversion,
 )
-from utils.asset_mapper import detect_symbol
+from utils.asset_mapper import detect_comparison, detect_symbol
 
 logger = logging.getLogger(__name__)
+
+
+def _comparison_quotes(symbols):
+    rows = []
+    prices = []
+    for symbol in symbols:
+        try:
+            quote = get_crypto_price.invoke(symbol)
+        except Exception as error:
+            logger.warning(
+                "Comparison quote unavailable | symbol=%s | error=%s",
+                symbol, type(error).__name__,
+            )
+            quote = None
+
+        if isinstance(quote, dict) and "observed_at" in quote:
+            rows.append({**quote, "source": "Yahoo Finance"})
+            prices.append(format_market_price(quote))
+        else:
+            rows.append({"symbol": symbol})
+            prices.append(f"{symbol}: Price unavailable.")
+
+    return {
+        "market_price_data": "\n\n".join(prices),
+        "comparison_prices": rows,
+        "price_conversion": None,
+    }
 
 
 def yfinance_mode(state: MarketState):
@@ -22,6 +49,10 @@ def yfinance_mode(state: MarketState):
 
     try:
         user_question = state["messages"][-1].content
+        comparison = detect_comparison(user_question)
+        if comparison:
+            return _comparison_quotes(comparison)
+
         symbol = detect_symbol(user_question)
 
         if not symbol:
@@ -32,6 +63,7 @@ def yfinance_mode(state: MarketState):
             return {
                 "market_price_data": "No supported asset detected.",
                 "price_conversion": None,
+                "comparison_prices": [],
             }
 
         if symbol.endswith("-USD"):
@@ -67,6 +99,7 @@ def yfinance_mode(state: MarketState):
         return {
             "market_price_data": price_text,
             "price_conversion": conversion,
+            "comparison_prices": [],
         }
 
     except Exception as exc:
