@@ -84,3 +84,20 @@ def get_research_history(user_id: str, limit: int = 20) -> list[dict]:
         }
         for row in rows
     ]
+
+def get_saved_research(user_id: str, report_id: int) -> dict | None:
+    """Look up a report only within the authenticated user's history."""
+    init_db()
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.row_factory = sqlite3.Row
+        row = connection.execute(
+            "SELECT query, result_json, created_at FROM research_history WHERE id = ? AND user_id = ?",
+            (report_id, user_id),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "query": row["query"],
+        "result": json.loads(row["result_json"]),
+        "created_at": row["created_at"],
+    }

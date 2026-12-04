@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -68,6 +68,12 @@ def test_comparison_keeps_sources_separate(monkeypatch, tmp_path, ethereum_avail
         return {"results": [btc_news]}
 
     monkeypatch.setattr(yfinance_node, "get_crypto_price", SimpleNamespace(invoke=quote))
+    monkeypatch.setattr(
+        yfinance_node, "comparison_window", lambda: (date(2026, 11, 26), date(2026, 12, 4)),
+    )
+    metrics = {"start_date": "2026-11-26", "end_date": "2026-12-03"}
+    monkeypatch.setattr(yfinance_node, "calculate_metrics", lambda *args: metrics)
+
     monkeypatch.setattr(tavily_node, "search_tool", SimpleNamespace(invoke=search))
 
     def summary(prompt):
@@ -96,7 +102,7 @@ def test_comparison_keeps_sources_separate(monkeypatch, tmp_path, ethereum_avail
     result = summary_node.summary_node(state)
 
     btc, eth = state["comparison_prices"]
-    assert btc == {**quotes["BTC-USD"], "source": "Yahoo Finance"}
+    assert btc == {**quotes["BTC-USD"], "source": "Yahoo Finance", **metrics}
     btc_evidence, eth_evidence = state["news_evidence"].split("### ETH-USD")
     assert btc_news["url"] in btc_evidence
     assert "Published 2026-12-03" in btc_evidence
@@ -104,13 +110,13 @@ def test_comparison_keeps_sources_separate(monkeypatch, tmp_path, ethereum_avail
     assert undated["title"] not in state["market_news"]
     assert btc_news["url"] not in eth_evidence
     if ethereum_available:
-        assert eth == {**quotes["ETH-USD"], "source": "Yahoo Finance"}
+        assert eth == {**quotes["ETH-USD"], "source": "Yahoo Finance", **metrics}
         assert eth_news["url"] in eth_evidence
         assert "Published 2026-11-01 · Older coverage" in eth_evidence
         assert undated["url"] in eth_evidence
         assert "Publication date unavailable" in eth_evidence
     else:
-        assert eth == {"symbol": "ETH-USD"}
+        assert eth == {"symbol": "ETH-USD", **metrics}
         assert "ETH-USD: Price unavailable." in result["final_response"]
         assert "Relevant news unavailable." in eth_evidence
 

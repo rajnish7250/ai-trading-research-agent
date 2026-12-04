@@ -334,14 +334,16 @@ def delete_account(
     return RegisterResponse(message="Your account has been deleted.")
 
 
-from state.schemas import ResearchRequest
+from state.schemas import ResearchFollowupRequest, ResearchRequest
 from langchain_core.messages import HumanMessage
 from graphs.market_graph import graph
 from services.research_service import clear_research_memory, perform_research
 from services.research_stream import research_events
+from services.research_followup import answer_followup
 from services.research_history_store import (
     save_research,
     get_research_history,
+    get_saved_research,
 )
 
 @app.post("/research")
@@ -381,7 +383,19 @@ def complete_research(body, current_user):
 
             comparison = result.get("comparison_prices")
             if comparison:
-                response_data["comparison_prices"] = comparison
+                articles = result.get("comparison_articles", {})
+                response_data["comparison_prices"] = [
+                    {
+                        **row,
+                        "news_headlines": [
+                            article["title"] for article in articles.get(row["symbol"], [])
+                        ],
+                    }
+                    for row in comparison
+                ]
+
+            if result.get("workflow_trace"):
+                response_data["workflow_trace"] = result["workflow_trace"]
 
             conversion = result.get("price_conversion")
             if conversion is not None:
@@ -417,6 +431,22 @@ def research_history(
             user_id=current_user["email"],
             limit=limit,
         )
+
+
+@app.post("/research/history/{report_id}/follow-up")
+@limiter.limit("5/minute")
+def research_followup(
+    request: Request,
+    report_id: int,
+    body: ResearchFollowupRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    with account_service.account_lock(current_user["email"]):
+        ensure_account_session(current_user)
+        saved = get_saved_research(current_user["email"], report_id)
+        if saved is None:
+            raise HTTPException(status_code=404, detail="Saved report not found")
+        return answer_followup(saved, body.question, refresh=body.refresh)
 
 
 from fastapi import Depends

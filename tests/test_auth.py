@@ -249,3 +249,30 @@ def test_research_rejects_session_revoked_while_waiting_for_lock(monkeypatch):
     )
 
     assert response.status_code == 401
+
+
+def test_followup_endpoint_is_limited_to_report_owner(monkeypatch, tmp_path):
+    from services import research_history_store
+
+    monkeypatch.setattr(research_history_store, "DB_PATH", tmp_path / "followups.db")
+    report_id = research_history_store.save_research(
+        "followup-owner@example.com", "Analyze Bitcoin", {"report": "Saved evidence"},
+    )
+    path = f"/research/history/{report_id}/follow-up"
+    body = {"question": "Why is this risk high?"}
+    assert client.post(path, json=body).status_code == 401
+
+    other = authenticate_as(monkeypatch, "followup-other@example.com")
+    assert client.post(path, headers=other, json=body).status_code == 404
+
+    def answer(saved, question, refresh=False):
+        assert saved["result"]["report"] == "Saved evidence"
+        assert question == body["question"]
+        assert refresh is False
+        return {"answer": "Answer from saved evidence", "sources": []}
+
+    monkeypatch.setattr("main.answer_followup", answer)
+    owner = authenticate_as(monkeypatch, "followup-owner@example.com")
+    response = client.post(path, headers=owner, json=body)
+    assert response.status_code == 200
+    assert response.json()["answer"] == "Answer from saved evidence"

@@ -1,5 +1,6 @@
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated
 
 
 class MarketSentiment(BaseModel):
@@ -38,3 +39,8 @@ class ResearchReport(BaseModel):
 
 class ResearchRequest(BaseModel):
     query: str
+
+
+class ResearchFollowupRequest(BaseModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
+    refresh: bool = False
