@@ -3,7 +3,7 @@
 import logging
 import time
 
-from services.comparison_evidence import comparison_evidence
+from services.comparison_evidence import comparison_evidence, metric_observations
 from state.market_state import MarketState
 from state.schemas import MarketSentiment
 from agents.specialized_agents import (
@@ -50,6 +50,12 @@ def sentiment_node(state: MarketState):
             prompt += "\n" + comparison_evidence(state)
 
         response = structured_sentiment_llm.invoke(prompt)
+
+        if state.get("comparison_prices"):
+            observations = metric_observations(state["comparison_prices"], (("return_pct", "window return"),))
+            response = response.model_copy(update={
+                "drivers": observations,
+            })
 
         duration_ms = round(
             (time.perf_counter() - start_time) * 1000,

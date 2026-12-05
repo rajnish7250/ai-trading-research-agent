@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from nodes import news_node, summary_node, tavily_node, yfinance_node
+from nodes import news_node, risk_node, sentiment_node, summary_node, tavily_node, yfinance_node
 from services import research_history_store
-from state.schemas import MarketRisk, MarketSentiment, ResearchReport
+from state.schemas import MarketRisk, MarketSentiment
 from utils.asset_mapper import detect_comparison
 
 
@@ -71,35 +71,41 @@ def test_comparison_keeps_sources_separate(monkeypatch, tmp_path, ethereum_avail
     monkeypatch.setattr(
         yfinance_node, "comparison_window", lambda: (date(2026, 11, 26), date(2026, 12, 4)),
     )
-    metrics = {"start_date": "2026-11-26", "end_date": "2026-12-03"}
+    metrics = {
+        "start_date": "2026-11-26",
+        "end_date": "2026-12-03",
+        "return_pct": -14.97,
+        "daily_volatility_pct": 4.56,
+        "max_drawdown_pct": -15.08,
+    }
     monkeypatch.setattr(yfinance_node, "calculate_metrics", lambda *args: metrics)
-
     monkeypatch.setattr(tavily_node, "search_tool", SimpleNamespace(invoke=search))
-
-    def summary(prompt):
-        assert "Discuss both separately" in prompt
-        assert "Published 2026-12-03" in prompt
-        assert eth_news["url"] not in prompt
-        assert undated["url"] not in prompt
-        assert "No dated news" in prompt
-        assert "BTC-USD: 60,000.00 USD" in prompt
-        return ResearchReport(
-            executive_summary="Comparison based on available data.",
-            market_outlook="Market outlook.",
-            key_developments=[],
-            sentiment_summary="Sentiment assessment.",
-            risk_summary="Risk assessment.",
-            watch_items=[],
-        )
-
-    monkeypatch.setattr(summary_node, "structured_summary_llm", SimpleNamespace(invoke=summary))
+    monkeypatch.setattr(summary_node, "structured_summary_llm", None)
+    monkeypatch.setattr(risk_node, "structured_risk_llm", SimpleNamespace(
+        invoke=lambda prompt: MarketRisk(
+            risk_level="High", key_risks=["ETH lost over 15%."],
+            watch_signal="BTC support at $40k.",
+        ),
+    ))
+    monkeypatch.setattr(sentiment_node, "structured_sentiment_llm", SimpleNamespace(
+        invoke=lambda prompt: MarketSentiment(
+            sentiment="Bearish", confidence="Moderate", drivers=["There is no news."],
+        ),
+    ))
     state = {"messages": [SimpleNamespace(content="Compare Bitcoin and Ethereum")]}
     state.update(yfinance_node.yfinance_mode(state))
     state.update(tavily_node.tavily_node(state))
     state.update(news_node.news_agent_node(state))
-    state["sentiment"] = MarketSentiment(sentiment="Neutral", confidence="Low", drivers=[])
-    state["risk_analysis"] = MarketRisk(risk_level="Medium", key_risks=[], watch_signal="")
+    state.update(sentiment_node.sentiment_node(state))
+    state.update(risk_node.risk_agent_node(state))
     result = summary_node.summary_node(state)
+
+    assert "ETH-USD: window return -14.97%" in result["final_response"]
+    assert "maximum drawdown -15.08%" in result["final_response"]
+    assert "$40k" not in result["final_response"]
+    assert "$40k" not in state["risk_analysis"].watch_signal
+    assert "over 15%" not in " ".join(state["risk_analysis"].key_risks)
+    assert "There is no news." not in state["sentiment"].drivers
 
     btc, eth = state["comparison_prices"]
     assert btc == {**quotes["BTC-USD"], "source": "Yahoo Finance", **metrics}
@@ -111,6 +117,7 @@ def test_comparison_keeps_sources_separate(monkeypatch, tmp_path, ethereum_avail
     assert btc_news["url"] not in eth_evidence
     if ethereum_available:
         assert eth == {**quotes["ETH-USD"], "source": "Yahoo Finance", **metrics}
+        assert "No recent dated articles were retrieved." in eth_evidence
         assert eth_news["url"] in eth_evidence
         assert "Published 2026-11-01 · Older coverage" in eth_evidence
         assert undated["url"] in eth_evidence

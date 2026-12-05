@@ -70,6 +70,8 @@ def answer_followup(saved, question, refresh=False):
         "newly retrieved observations, which may include older headlines. Do not infer "
         "fresh trends from a single quote. Use available daily metrics for historical analysis. "
         "Treat older or undated headlines as background and distinguish them from missing news. "
+        "Use the exact supplied comparison values and metric names. Mention a numeric price level "
+        "only if the evidence supports that level and its role. Describe news gaps as retrieval gaps. "
         "State if evidence is insufficient or the saved report used sample analysis. "
         "Do not give personalized financial advice. "
         "For drawdown questions, explain maximum drawdown as the largest percentage "
