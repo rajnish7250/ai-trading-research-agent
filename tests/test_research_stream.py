@@ -84,3 +84,18 @@ def test_stream_reports_late_session_error_without_private_detail():
     assert list(map(json.loads, research_events(expired_session))) == [
         {"type": "error", "status": 401}
     ]
+
+
+def test_stream_emits_completed_step_before_final_result():
+    from services.workflow_trace import timed_node
+
+    def run():
+        timed_node("yfinance", lambda state: {"market_price_data": "BTC quote"})({})
+        timed_node("tavily", lambda state: {"news_articles": []})({})
+        return {"report": "Done"}
+
+    assert list(map(json.loads, research_events(run))) == [
+        {"type": "progress", "step": "yfinance", "status": "ok"},
+        {"type": "progress", "step": "tavily", "status": "no_results"},
+        {"type": "result", "result": {"report": "Done"}},
+    ]

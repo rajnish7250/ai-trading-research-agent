@@ -384,6 +384,7 @@ def complete_research(body, current_user):
             comparison = result.get("comparison_prices")
             if comparison:
                 articles = result.get("comparison_articles", {})
+                response_data["comparison_news"] = result.get("news_evidence", "")
                 response_data["comparison_prices"] = [
                     {
                         **row,
@@ -403,6 +404,7 @@ def complete_research(body, current_user):
 
             if result.get("mock_analysis"):
                 response_data["mock_analysis"] = True
+                response_data["mock_steps"] = result.get("mock_steps", [])
 
             save_research(
                 user_id=current_user["email"],

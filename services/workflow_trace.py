@@ -4,6 +4,8 @@ import logging
 from contextvars import ContextVar
 from time import perf_counter
 
+from services.research_stream import step_progress
+
 logger = logging.getLogger(__name__)
 active_trace = ContextVar("research_workflow_trace", default=None)
 
@@ -30,6 +32,9 @@ def timed_node(name, node):
                     status = "no_results"
             return result
         finally:
+            publish = step_progress.get()
+            if publish is not None and name in {"yfinance", "tavily", "sentiment", "risk_agent"}:
+                publish(name, status)
             elapsed = round((perf_counter() - started) * 1000, 2)
             trace = active_trace.get()
             if trace is not None:

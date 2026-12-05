@@ -17,13 +17,22 @@ summary_preview: ContextVar[Callable[[str], None] | None] = ContextVar(
 )
 
 
+step_progress: ContextVar[Callable[[str, str], None] | None] = ContextVar(
+    "step_progress", default=None
+)
+
+
 def research_events(run_research):
     events = Queue()
 
     def publish_summary(text):
         events.put({"type": "summary", "text": text})
 
+    def publish_progress(step, status):
+        events.put({"type": "progress", "step": step, "status": status})
+
     def run():
+        progress_token = step_progress.set(publish_progress)
         token = summary_preview.set(publish_summary)
         try:
             result = jsonable_encoder(run_research())
@@ -35,6 +44,7 @@ def research_events(run_research):
             events.put({"type": "error", "status": 500})
         finally:
             summary_preview.reset(token)
+            step_progress.reset(progress_token)
 
     context = copy_context()
 

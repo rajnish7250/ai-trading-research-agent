@@ -3,6 +3,7 @@
 import logging
 import time
 
+from services.comparison_evidence import comparison_evidence
 from state.market_state import MarketState
 from state.schemas import MarketRisk
 from agents.specialized_agents import (
@@ -46,11 +47,7 @@ def risk_agent_node(state: MarketState):
         """
 
         if state.get("comparison_prices"):
-            prompt += (
-                "\nCompare only using the recent dated evidence supplied. "
-                "State any gaps. A single price bar per asset cannot establish "
-                "a trend or a technical indicator."
-            )
+            prompt += "\n" + comparison_evidence(state)
 
         response = structured_risk_llm.invoke(prompt)
 

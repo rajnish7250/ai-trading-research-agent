@@ -5,6 +5,7 @@ import re
 import time
 
 from agents.specialized_agents import news_llm
+from services.comparison_evidence import news_coverage
 from state.market_state import MarketState
 from state.schemas import MarketNews
 
@@ -74,7 +75,7 @@ def _comparison_news(grouped):
             if freshness == "recent":
                 recent_lines.setdefault(title, line)
 
-        section = "\n".join(lines.values()) or "Relevant news unavailable."
+        section = "\n\n".join(filter(None, (news_coverage(articles), "\n".join(lines.values()))))
         sections.append(f"### {symbol}\n\n{section}")
         recent = "\n".join(recent_lines.values()) or "No dated news from the past seven UTC dates."
         recent_sections.append(f"### {symbol}\n\n{recent}")

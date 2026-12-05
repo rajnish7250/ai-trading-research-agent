@@ -47,6 +47,7 @@ def perform_research(query: str, user_id: str):
 
         if calls.difference({"memory"}):
             result["mock_analysis"] = True
+            result["mock_steps"] = sorted(calls.difference({"memory"}))
         if "ResearchReport" in calls and "summary" in trace:
             trace["summary"]["status"] = "fallback"
         result["workflow_trace"] = list(trace.values())
