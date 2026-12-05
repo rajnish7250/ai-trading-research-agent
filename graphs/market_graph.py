@@ -7,6 +7,7 @@ from langgraph.checkpoint.memory import MemorySaver
 
 # Graph State
 from state.market_state import MarketState
+from services.workflow_trace import timed_node
 # Nodes
 from nodes.retriever_node import retriever_node
 from nodes.tavily_node import tavily_node
@@ -33,18 +34,18 @@ graph_builder = StateGraph(MarketState)
 # ---------------------------------------------------
 # ADD NODES
 # ---------------------------------------------------
-graph_builder.add_node("retriever", retriever_node)
-graph_builder.add_node("tavily", tavily_node)
-graph_builder.add_node("yfinance", yfinance_mode)
+graph_builder.add_node("retriever", timed_node("retriever", retriever_node))
+graph_builder.add_node("tavily", timed_node("tavily", tavily_node))
+graph_builder.add_node("yfinance", timed_node("yfinance", yfinance_mode))
 
 # graph_builder.add_node("tools", tool_node)
-graph_builder.add_node("sentiment", sentiment_node)
-graph_builder.add_node("news_agent", news_agent_node)
-graph_builder.add_node("risk_agent", risk_agent_node)
-graph_builder.add_node("memory_writer", memory_writer_node)
-graph_builder.add_node("summary", summary_node)
-graph_builder.add_node("memory_filter", memory_filter_node)
-graph_builder.add_node("memory_compression",memory_compression_node)
+graph_builder.add_node("sentiment", timed_node("sentiment", sentiment_node))
+graph_builder.add_node("news_agent", timed_node("news_agent", news_agent_node))
+graph_builder.add_node("risk_agent", timed_node("risk_agent", risk_agent_node))
+graph_builder.add_node("memory_writer", timed_node("memory_writer", memory_writer_node))
+graph_builder.add_node("summary", timed_node("summary", summary_node))
+graph_builder.add_node("memory_filter", timed_node("memory_filter", memory_filter_node))
+graph_builder.add_node("memory_compression", timed_node("memory_compression", memory_compression_node))
 # ---------------------------------------------------
 # GRAPH FLOW
 # ---------------------------------------------------

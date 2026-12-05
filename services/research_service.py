@@ -6,6 +6,7 @@ from langchain_core.messages import HumanMessage
 from agents.research_llm import mock_calls
 from graphs.market_graph import graph
 from memory.vector_store import get_vector_db
+from services.workflow_trace import active_trace
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +18,8 @@ def perform_research(query: str, user_id: str):
 
     calls = set()
     token = mock_calls.set(calls)
+    trace = {}
+    trace_token = active_trace.set(trace)
     try:
         result = graph.invoke(
             {
@@ -44,6 +47,9 @@ def perform_research(query: str, user_id: str):
 
         if calls.difference({"memory"}):
             result["mock_analysis"] = True
+        if "ResearchReport" in calls and "summary" in trace:
+            trace["summary"]["status"] = "fallback"
+        result["workflow_trace"] = list(trace.values())
         return result
 
     except Exception as exc:
@@ -60,6 +66,7 @@ def perform_research(query: str, user_id: str):
 
         raise
     finally:
+        active_trace.reset(trace_token)
         mock_calls.reset(token)
 
 

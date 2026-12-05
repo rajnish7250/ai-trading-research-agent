@@ -256,7 +256,7 @@ def render_report(result, heading="Research intelligence"):
     section_keys = dict(sections)
     extra = {
         key: value for key, value in result.items()
-        if key not in section_keys and key not in {"price_conversion", "mock_analysis", "comparison_prices"}
+        if key not in section_keys and key not in {"price_conversion", "mock_analysis", "comparison_prices", "workflow_trace"}
     }
 
     if not present and not extra:
@@ -282,9 +282,22 @@ def render_report(result, heading="Research intelligence"):
                         "Currency": row.get("currency", "—"),
                         "Bar start (UTC)": row.get("observed_at", "—"),
                         "Source": row.get("source", "—"),
+                        "Return (%)": row.get("return_pct", "Unavailable"),
+                        "Daily volatility (%)": row.get("daily_volatility_pct", "Unavailable"),
+                        "Key measured risk · max drawdown (%)": row.get("max_drawdown_pct", "Unavailable"),
+                        "News headlines": " · ".join(row.get("news_headlines", [])) or "Unavailable",
                     }
                     for row in comparison
                 ])
+                if comparison[0].get("start_date"):
+                    start = comparison[0]["start_date"]
+                    end = comparison[0]["end_date"]
+                    st.caption(
+                        f"{start} to {end} (Yahoo Finance daily closes, UTC). Seven daily returns; "
+                        "volatility is their sample standard deviation. "
+                        "Max drawdown is the largest peak-to-trough decline in this window. "
+                        "See Key Developments for article links."
+                    )
             elif key in {"report", "price"} and isinstance(value, str):
                 # Streamlit treats paired dollar signs as LaTeX delimiters.
                 st.markdown(re.sub(r"(?<!\\)\$(?=\d)", lambda match: r"\$", value))
@@ -304,9 +317,49 @@ def render_report(result, heading="Research intelligence"):
     if extra:
         with tabs[len(present)]:
             render_detail(extra)
+    if result.get("workflow_trace"):
+        with st.expander("Workflow timing"):
+            st.table(result["workflow_trace"])
+
     with tabs[-1]:
         st.caption("Complete unmodified API response for transparency and debugging.")
         st.json(result)
+
+
+def render_followup(report_id):
+    with st.form(f"followup_{report_id}"):
+        question = st.text_area("Ask about this report", max_chars=600)
+        fresh = st.checkbox("Fetch updated price and news")
+        submitted = st.form_submit_button("Ask follow-up")
+
+    if not submitted:
+        return
+    if not question.strip():
+        st.warning("Enter a follow-up question.")
+        return
+
+    try:
+        with st.spinner("Reading the saved report…"):
+            response = requests.post(
+                f"{API_BASE_URL}/research/history/{report_id}/follow-up",
+                headers=api_headers(),
+                json={"question": question, "refresh": fresh},
+                timeout=REQUEST_TIMEOUT,
+            )
+            response.raise_for_status()
+            result = response.json()
+    except requests.HTTPError as error:
+        display_research_error(error)
+        return
+    except requests.RequestException:
+        st.error("The follow-up request could not be completed.")
+        return
+
+    st.text(result["answer"])
+    if result.get("refreshed_at"):
+        st.caption(f"New evidence requested at {result['refreshed_at']} (UTC)")
+    for index, url in enumerate(result.get("sources", []), start=1):
+        st.link_button(f"Source {index}", url)
 
 
 def display_topbar():
@@ -813,6 +866,7 @@ if selected:
             st.rerun()
     render_report(selected.get("result"), "Saved research report")
     st.caption(f"Saved at: {selected.get('created_at', 'Unknown date')}")
+    render_followup(selected["id"])
 
 else:
     st.markdown(

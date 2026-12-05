@@ -1,8 +1,10 @@
 #yfinance_node.py
 
+from datetime import timedelta
 import logging
 import time
 
+from services.comparison_metrics import calculate_metrics, comparison_window
 from state.market_state import MarketState
 from tools.market_tools import (
     format_market_price,
@@ -18,6 +20,8 @@ logger = logging.getLogger(__name__)
 def _comparison_quotes(symbols):
     rows = []
     prices = []
+    start, end = comparison_window()
+
     for symbol in symbols:
         try:
             quote = get_crypto_price.invoke(symbol)
@@ -34,6 +38,33 @@ def _comparison_quotes(symbols):
         else:
             rows.append({"symbol": symbol})
             prices.append(f"{symbol}: Price unavailable.")
+
+    def load_metrics(window_start, window_end):
+        results = []
+        for symbol in symbols:
+            try:
+                metrics = calculate_metrics(symbol, window_start, window_end)
+            except Exception as error:
+                logger.warning(
+                    "Comparison history unavailable | symbol=%s | error=%s",
+                    symbol, type(error).__name__,
+                )
+                metrics = {
+                    "start_date": window_start.isoformat(),
+                    "end_date": (window_end - timedelta(days=1)).isoformat(),
+                }
+            results.append(metrics)
+        return results
+
+    metrics = load_metrics(start, end)
+    if any("return_pct" not in row for row in metrics):
+        one_day = timedelta(days=1)
+        earlier = load_metrics(start - one_day, end - one_day)
+        if all("return_pct" in row for row in earlier):
+            metrics = earlier
+
+    for row, history in zip(rows, metrics):
+        row.update(history)
 
     return {
         "market_price_data": "\n\n".join(prices),

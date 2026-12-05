@@ -4,6 +4,7 @@ import logging
 import time
 
 from memory.vector_store import get_vector_db
+from services.hybrid_retrieval import rerank_memory
 from utils.asset_mapper import detect_comparison, detect_symbol
 
 logger = logging.getLogger(__name__)
@@ -46,17 +47,8 @@ def retriever_node(state):
 
         vector_db = get_vector_db()
 
-        retrieved_docs = vector_db.max_marginal_relevance_search(
-            search_query,
-            k=4,
-            fetch_k=10,
-            lambda_mult=0.5,
-            filter=memory_filter,
-        )
-
-        context = "\n\n".join(
-            doc.page_content for doc in retrieved_docs
-        )
+        retrieved_docs = rerank_memory(vector_db, search_query, memory_filter)
+        context = "\n\n".join(retrieved_docs)
 
         duration_ms = round(
             (time.perf_counter() - start_time) * 1000,
