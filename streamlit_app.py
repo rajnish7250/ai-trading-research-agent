@@ -355,7 +355,12 @@ def render_followup(report_id):
         st.error("The follow-up request could not be completed.")
         return
 
-    st.text(result["answer"])
+    answer = re.sub(
+        r"(?<!\\)(?:[$](?=\d)|[\[\]<>])",
+        lambda match: "\\" + match.group(),
+        result["answer"],
+    )
+    st.markdown(answer)
     if result.get("refreshed_at"):
         st.caption(f"New evidence requested at {result['refreshed_at']} (UTC)")
     for index, url in enumerate(result.get("sources", []), start=1):

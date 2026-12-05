@@ -66,7 +66,12 @@ def answer_followup(saved, question, refresh=False):
         "newly retrieved observations, which may include older headlines. Do not infer "
         "fresh trends from a single quote. State if evidence is insufficient or the saved "
         "report used sample analysis. Do not give personalized financial advice. "
-        "Answer in plain text without links.\n"
+        "For drawdown questions, explain maximum drawdown as the largest percentage "
+        "drop from an earlier peak to a later low within the comparison window. "
+        "Keep it distinct from return (start to end) and daily volatility (variation "
+        "in daily returns). Those measures do not explain what caused a drawdown. "
+        "If the evidence does not establish a cause, say so. "
+        "Use short paragraphs, Markdown bold, or bullets. Omit links.\n"
         f"Question: {question}\nEvidence: {evidence}"
     )
     calls = set()

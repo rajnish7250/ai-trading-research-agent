@@ -72,9 +72,12 @@ def test_saved_followup_uses_owned_report_and_refreshes_only_when_needed(monkeyp
         SimpleNamespace(invoke=lambda prompt: SimpleNamespace(text=prompt)),
     )
 
-    answer = research_followup.answer_followup(report, "Why is this risk high?")
+    answer = research_followup.answer_followup(report, "Why was the drawdown larger?")
     assert answer["sources"] == ["https://example.test/btc"]
     assert "ETF flows" in answer["answer"]
+    assert "earlier peak to a later low" in answer["answer"]
+    assert "If the evidence does not establish a cause, say so." in answer["answer"]
+    assert "Markdown bold, or bullets" in answer["answer"]
     assert refresh_calls == []
 
     answer = research_followup.answer_followup(report, "What is the latest price?")
