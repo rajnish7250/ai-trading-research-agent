@@ -132,7 +132,7 @@ def test_comparison_evidence_keeps_daily_history_and_older_news():
     assert evidence.count("'return_pct': 8") == 2
     assert evidence.count("'recent_headlines': []") == 2
     news = _comparison_news(grouped)
-    assert "No recent articles were found. Older coverage is listed below." in news["news_evidence"]
+    assert "No recent articles were retrieved. Older coverage is listed below." in news["news_evidence"]
     assert "https://example.test/btc" in news["news_evidence"]
     assert "Relevant news unavailable." in news["news_evidence"]
     assert "Older Bitcoin coverage" not in news["comparison_recent_news"]

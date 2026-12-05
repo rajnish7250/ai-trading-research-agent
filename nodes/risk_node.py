@@ -3,7 +3,7 @@
 import logging
 import time
 
-from services.comparison_evidence import comparison_evidence
+from services.comparison_evidence import comparison_evidence, metric_observations, comparison_watch_items
 from state.market_state import MarketState
 from state.schemas import MarketRisk
 from agents.specialized_agents import (
@@ -50,6 +50,14 @@ def risk_agent_node(state: MarketState):
             prompt += "\n" + comparison_evidence(state)
 
         response = structured_risk_llm.invoke(prompt)
+
+        if state.get("comparison_prices"):
+            observations = metric_observations(state["comparison_prices"], (("daily_volatility_pct", "daily volatility"),
+                 ("max_drawdown_pct", "maximum drawdown")))
+            response = response.model_copy(update={
+                "key_risks": observations,
+                "watch_signal": " ".join(comparison_watch_items(state)),
+            })
 
         duration_ms = round(
             (time.perf_counter() - start_time) * 1000,

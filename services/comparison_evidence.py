@@ -9,8 +9,8 @@ def news_coverage(articles):
     if not articles:
         return "Relevant news unavailable."
     if all(article.get("freshness") == "historical" for article in articles):
-        return "No recent articles were found. Older coverage is listed below."
-    return "No recent dated articles were found. Older or undated coverage is listed below."
+        return "No recent articles were retrieved. Older coverage is listed below."
+    return "No recent dated articles were retrieved. Older or undated coverage is listed below."
 
 
 def comparison_evidence(state):
@@ -37,3 +37,26 @@ def comparison_evidence(state):
         "and distinguish it from the quote. Older or undated coverage is background only. "
         "When recent news is missing, describe the coverage gap without claiming there is no news."
     )
+
+
+def metric_observations(prices, fields):
+    observations = []
+    for row in prices:
+        metrics = [
+            f"{label} {row[key]:.2f}%" for key, label in fields if row.get(key) is not None
+        ]
+        if metrics:
+            observations.append(f"{row['symbol']}: {', '.join(metrics)}.")
+        else:
+            observations.append(f"{row['symbol']}: Historical metrics unavailable.")
+    return observations
+
+
+def comparison_watch_items(state):
+    items = []
+    if any(row.get("max_drawdown_pct") is not None for row in state["comparison_prices"]):
+        items.append("Monitor whether new daily closes break the comparison-window lows.")
+    if any(not any(article.get("freshness") == "recent" for article in articles)
+           for articles in state.get("comparison_articles", {}).values()):
+        items.append("Check for newly published coverage that could clarify market drivers.")
+    return items
