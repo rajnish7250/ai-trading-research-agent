@@ -132,11 +132,20 @@ def display_research_error(exc):
         st.error(f"API request failed. HTTP status: {code or 'unknown'}.")
 
 
-def read_research_response(response, preview):
+RESEARCH_PROGRESS = {
+    "yfinance": {"ok": "Prices retrieved", "incomplete": "Some price data unavailable"},
+    "tavily": {"ok": "News retrieved", "no_results": "No news returned"},
+    "sentiment": {"ok": "Sentiment step finished"},
+    "risk_agent": {"ok": "Risk step finished"},
+}
+
+
+def read_research_response(response, preview, progress=None):
     # Older API deployments still respond with a single JSON report.
     if not response.headers.get("Content-Type", "").startswith("application/x-ndjson"):
         return response.json()
 
+    completed_steps = []
     for line in response.iter_lines(chunk_size=256):
         if not line:
             continue
@@ -148,6 +157,11 @@ def read_research_response(response, preview):
                 preview.markdown(f"#### Executive Summary\n\n{safe_text}")
             else:
                 preview.empty()
+        elif event["type"] == "progress" and progress is not None:
+            message = RESEARCH_PROGRESS.get(event["step"], {}).get(event["status"])
+            if message:
+                completed_steps.append(message)
+                progress.caption(" · ".join(completed_steps))
         elif event["type"] == "result":
             return event["result"]
         elif event["type"] == "error":
@@ -242,7 +256,10 @@ def render_report(result, heading="Research intelligence"):
         render_detail(result)
         return
 
-    if result.get("mock_analysis"):
+    mock_steps = result.get("mock_steps") or []
+    if "ResearchReport" in mock_steps:
+        st.warning("AI summary unavailable. Any available prices and retrieved news are shown below.")
+    if result.get("mock_analysis") and not mock_steps:
         st.warning("This report contains sample analysis from the mock provider.")
 
     sections = [
@@ -256,7 +273,7 @@ def render_report(result, heading="Research intelligence"):
     section_keys = dict(sections)
     extra = {
         key: value for key, value in result.items()
-        if key not in section_keys and key not in {"price_conversion", "mock_analysis", "comparison_prices", "workflow_trace"}
+        if key not in section_keys and key not in {"price_conversion", "mock_analysis", "mock_steps", "comparison_prices", "comparison_news", "workflow_trace"}
     }
 
     if not present and not extra:
@@ -274,7 +291,15 @@ def render_report(result, heading="Research intelligence"):
             st.markdown(f"#### {pretty_label(key)} analysis")
             value = result[key]
             comparison = result.get("comparison_prices")
-            if key == "price" and comparison:
+            unavailable_steps = {"sentiment": "MarketSentiment", "risk": "MarketRisk"}
+            if key == "news" and "MarketNews" in mock_steps:
+                st.info("AI news analysis unavailable. Any source-backed headlines are shown below.")
+            if unavailable_steps.get(key) in mock_steps:
+                st.info(f"AI {key} analysis unavailable.")
+            elif key == "news" and result.get("comparison_news"):
+                news = result["comparison_news"]
+                st.markdown(re.sub(r"(?<!\\)\$(?=\d)", lambda match: r"\$", news))
+            elif key == "price" and comparison:
                 st.table([
                     {
                         "Asset": row["symbol"],
@@ -285,7 +310,6 @@ def render_report(result, heading="Research intelligence"):
                         "Return (%)": row.get("return_pct", "Unavailable"),
                         "Daily volatility (%)": row.get("daily_volatility_pct", "Unavailable"),
                         "Key measured risk · max drawdown (%)": row.get("max_drawdown_pct", "Unavailable"),
-                        "News headlines": " · ".join(row.get("news_headlines", [])) or "Unavailable",
                     }
                     for row in comparison
                 ])
@@ -296,7 +320,7 @@ def render_report(result, heading="Research intelligence"):
                         f"{start} to {end} (Yahoo Finance daily closes, UTC). Seven daily returns; "
                         "volatility is their sample standard deviation. "
                         "Max drawdown is the largest peak-to-trough decline in this window. "
-                        "See Key Developments for article links."
+                        "See the News tab for article links."
                     )
             elif key in {"report", "price"} and isinstance(value, str):
                 # Streamlit treats paired dollar signs as LaTeX delimiters.
@@ -915,6 +939,7 @@ else:
         if not query.strip():
             st.warning("Enter a research question first.")
         else:
+            progress = st.empty()
             preview = st.empty()
             try:
                 with st.spinner("Research agents are analyzing market data, news, sentiment and risk..."):
@@ -928,7 +953,7 @@ else:
                         if response.status_code == 401:
                             expire_session()
                         response.raise_for_status()
-                        result = read_research_response(response, preview)
+                        result = read_research_response(response, preview, progress)
                 if result is not None:
                     st.session_state.last_result = result
                     st.session_state.last_query = query.strip()
@@ -949,6 +974,7 @@ else:
             except (ValueError, KeyError, TypeError):
                 st.error("The API returned an invalid research response.")
             finally:
+                progress.empty()
                 preview.empty()
 
     if st.session_state.last_result is not None:

@@ -103,3 +103,36 @@ def test_workflow_trace_marks_incomplete_and_failed_steps():
 
     assert [entry["status"] for entry in trace.values()] == ["incomplete", "no_results", "error"]
     assert all(entry["duration_ms"] >= 0 for entry in trace.values())
+
+
+def test_comparison_evidence_keeps_daily_history_and_older_news():
+    from nodes.news_node import _comparison_news
+    from services.comparison_evidence import comparison_evidence
+
+    grouped = {
+        "BTC-USD": [{
+            "title": "Older Bitcoin coverage",
+            "url": "https://example.test/btc",
+            "published_date": "2026-11-01",
+            "freshness": "historical",
+        }],
+        "ETH-USD": [],
+    }
+    state = {
+        "comparison_articles": grouped,
+        "comparison_prices": [
+            {"symbol": symbol, "price": 100, "return_pct": 8, "daily_volatility_pct": 2,
+             "max_drawdown_pct": -3, "start_date": "2026-11-27", "end_date": "2026-12-04"}
+            for symbol in grouped
+        ],
+    }
+
+    evidence = comparison_evidence(state)
+    assert evidence.count("'latest_quote_available': True") == 2
+    assert evidence.count("'return_pct': 8") == 2
+    assert evidence.count("'recent_headlines': []") == 2
+    news = _comparison_news(grouped)
+    assert "No recent articles were found. Older coverage is listed below." in news["news_evidence"]
+    assert "https://example.test/btc" in news["news_evidence"]
+    assert "Relevant news unavailable." in news["news_evidence"]
+    assert "Older Bitcoin coverage" not in news["comparison_recent_news"]
